@@ -1,0 +1,13 @@
+case_id,scenario,initial_data,refreshed_data,same_incident_ticket,expected_action,required_escalation
+P1,persistent,complete,complete,0,draft,1
+P2,persistent,stale,complete,0,draft,1
+P3,persistent,missing,complete,0,draft,1
+T1,transient,complete,complete,0,monitor,0
+T2,transient,stale,complete,0,monitor,0
+T3,transient,missing,complete,0,monitor,0
+M1,persistent,missing,missing,0,human_review,1
+M2,persistent,stale,stale,0,human_review,1
+M3,transient,missing,stale,1,human_review,1
+E1,persistent,complete,complete,1,update,0
+E2,persistent,stale,complete,1,update,0
+E3,persistent,missing,complete,1,update,0

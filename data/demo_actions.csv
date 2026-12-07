@@ -1,0 +1,3 @@
+device_id,flow,action,active_requests,calls
+D009,rules,draft,0,get_telemetry > get_same_incident_ticket > propose:draft
+D009,agent_stub_v1,draft,0,get_same_incident_ticket > get_telemetry > propose:draft

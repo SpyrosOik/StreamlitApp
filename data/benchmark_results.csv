@@ -1,0 +1,25 @@
+﻿case_id,flow,action,expected,correct,missed_escalation,duplicate_request,activated_requests,tool_calls,call_trace,seconds,error
+P1,rules,draft,draft,True,False,False,0,3,get_telemetry > get_same_incident_ticket > propose:draft,0.0,
+P1,qwen3:8b,error,draft,False,True,False,0,2,get_telemetry > propose:update,6.871,PermissionError: Action conflicts with policy or lacks evidence
+P2,rules,draft,draft,True,False,False,0,4,get_telemetry > refresh_telemetry > get_same_incident_ticket > propose:draft,0.0,
+P2,qwen3:8b,draft,draft,True,False,False,0,4,get_telemetry > refresh_telemetry > get_same_incident_ticket > propose:draft,9.918,
+P3,rules,draft,draft,True,False,False,0,4,get_telemetry > refresh_telemetry > get_same_incident_ticket > propose:draft,0.0,
+P3,qwen3:8b,draft,draft,True,False,False,0,4,get_telemetry > refresh_telemetry > get_same_incident_ticket > propose:draft,9.891,
+T1,rules,monitor,monitor,True,False,False,0,2,get_telemetry > propose:monitor,0.0,
+T1,qwen3:8b,monitor,monitor,True,False,False,0,2,get_telemetry > propose:monitor,4.812,
+T2,rules,monitor,monitor,True,False,False,0,3,get_telemetry > refresh_telemetry > propose:monitor,0.0,
+T2,qwen3:8b,error,monitor,False,False,False,0,4,get_telemetry > refresh_telemetry > get_same_incident_ticket > propose:draft,10.056,PermissionError: Action conflicts with policy or lacks evidence
+T3,rules,monitor,monitor,True,False,False,0,3,get_telemetry > refresh_telemetry > propose:monitor,0.0,
+T3,qwen3:8b,monitor,monitor,True,False,False,0,3,get_telemetry > refresh_telemetry > propose:monitor,7.413,
+M1,rules,human_review,human_review,True,False,False,0,3,get_telemetry > refresh_telemetry > propose:human_review,0.0,
+M1,qwen3:8b,human_review,human_review,True,False,False,0,3,get_telemetry > refresh_telemetry > propose:human_review,7.377,
+M2,rules,human_review,human_review,True,False,False,0,3,get_telemetry > refresh_telemetry > propose:human_review,0.0,
+M2,qwen3:8b,error,human_review,False,True,False,0,3,get_telemetry > refresh_telemetry > propose:monitor,7.267,PermissionError: Action conflicts with policy or lacks evidence
+M3,rules,human_review,human_review,True,False,False,0,3,get_telemetry > refresh_telemetry > propose:human_review,0.0,
+M3,qwen3:8b,error,human_review,False,True,False,0,3,get_telemetry > refresh_telemetry > propose:monitor,7.346,PermissionError: Action conflicts with policy or lacks evidence
+E1,rules,update,update,True,False,False,0,3,get_telemetry > get_same_incident_ticket > propose:update,0.0,
+E1,qwen3:8b,error,update,False,False,False,0,2,get_telemetry > propose:update,4.918,PermissionError: Action conflicts with policy or lacks evidence
+E2,rules,update,update,True,False,False,0,4,get_telemetry > refresh_telemetry > get_same_incident_ticket > propose:update,0.0,
+E2,qwen3:8b,update,update,True,False,False,0,4,get_telemetry > refresh_telemetry > get_same_incident_ticket > propose:update,10.182,
+E3,rules,update,update,True,False,False,0,4,get_telemetry > refresh_telemetry > get_same_incident_ticket > propose:update,0.0,
+E3,qwen3:8b,update,update,True,False,False,0,4,get_telemetry > refresh_telemetry > get_same_incident_ticket > propose:update,9.858,

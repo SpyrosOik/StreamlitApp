@@ -1,0 +1,3 @@
+﻿flow,cases,correct,missed_escalations,duplicates,activations,tool_calls,errors,median_seconds
+qwen3:8b,12,7,3,0,0,38,5,7.395
+rules,12,12,0,0,0,39,0,0.0
