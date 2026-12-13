@@ -89,8 +89,11 @@ def hosted_answer(messages, *, token, daily_limit=DEFAULT_DAILY_LIMIT):
     )
     try:
         with urlopen(request, timeout=45) as response:
-            reply = json.load(response)["choices"][0]["message"]["content"]
-            return json.loads(reply)
+            choice = json.load(response)["choices"][0]
+            if choice.get("finish_reason") == "length":
+                logger.warning("Groq completion stopped at output limit")
+                raise ModelUnavailable("Η απάντηση διακόπηκε λόγω μήκους. Δοκιμάστε μια πιο συγκεκριμένη ερώτηση.")
+            return json.loads(choice["message"]["content"])
     except HTTPError as error:
         message = HTTP_MESSAGES.get(error.code, f"Το online μοντέλο δεν είναι διαθέσιμο (Groq HTTP {error.code}).")
         if error.code == 403:
