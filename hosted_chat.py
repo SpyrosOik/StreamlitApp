@@ -1,13 +1,20 @@
 import json
 from datetime import datetime, timezone
 from threading import Lock
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from assistant_chat import ModelUnavailable, SCHEMA
 
 
-MODEL = "Qwen/Qwen3-32B"
-CHAT_URL = "https://router.huggingface.co/v1/chat/completions"
+MODEL = "qwen/qwen3.8-27b"
+CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
+DEFAULT_DAILY_LIMIT = 10
+HTTP_MESSAGES = {
+    401: "Η Groq δεν δέχτηκε το κλειδί της εφαρμογής.",
+    403: "Η Groq δεν επέτρεψε την πρόσβαση στο μοντέλο.",
+    429: "Η Groq περιόρισε προσωρινά τις κλήσεις. Δοκιμάστε ξανά αργότερα.",
+}
 
 
 class DailyBudget:
@@ -30,7 +37,7 @@ class DailyBudget:
 budget = DailyBudget()
 
 
-def hosted_answer(messages, *, token, daily_limit=50):
+def hosted_answer(messages, *, token, daily_limit=DEFAULT_DAILY_LIMIT):
     if not token:
         raise ModelUnavailable("Η σύνδεση του Βοηθού με το online μοντέλο εκκρεμεί.")
     budget.reserve(daily_limit)
@@ -38,7 +45,8 @@ def hosted_answer(messages, *, token, daily_limit=50):
         "model": MODEL,
         "messages": messages,
         "temperature": 0.1,
-        "max_tokens": 600,
+        "max_completion_tokens": 600,
+        "reasoning_effort": "none",
         "stream": False,
         "response_format": {
             "type": "json_schema",
@@ -55,5 +63,8 @@ def hosted_answer(messages, *, token, daily_limit=50):
         with urlopen(request, timeout=45) as response:
             reply = json.load(response)["choices"][0]["message"]["content"]
             return json.loads(reply)
+    except HTTPError as error:
+        message = HTTP_MESSAGES.get(error.code, f"Το online μοντέλο δεν είναι διαθέσιμο (Groq HTTP {error.code}).")
+        raise ModelUnavailable(message) from error
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         raise ModelUnavailable("Το online μοντέλο δεν είναι διαθέσιμο αυτή τη στιγμή.") from error

@@ -9,7 +9,7 @@ from assistant_chat import (
     DESTINATIONS, PAGES, ModelUnavailable, answer_question,
     build_facts, load_knowledge, offline_guide,
 )
-from hosted_chat import MODEL, hosted_answer
+from hosted_chat import DEFAULT_DAILY_LIMIT, MODEL, hosted_answer
 
 
 ROOT = Path(__file__).resolve().parent
@@ -104,12 +104,12 @@ def show_assistant(data):
     st.write("Χρησιμοποιήστε το chat για να βρείτε την κατάλληλη καρτέλα ή να κάνετε ερωτήσεις για τη διπλωματική, τη μεθοδολογία και τα αποτελέσματά της.")
     st.caption("Δοκιμάστε «Τι μπορώ να κάνω στην εφαρμογή;» ή «Γιατί απορρίφθηκε η πρόταση του Qwen στην E1;».")
     try:
-        token = st.secrets.get("HF_TOKEN", "")
-        daily_limit = int(st.secrets.get("HF_DAILY_LIMIT", 50))
+        token = st.secrets.get("GROQ_API_KEY", "")
+        daily_limit = int(st.secrets.get("CHAT_DAILY_LIMIT", DEFAULT_DAILY_LIMIT))
     except (FileNotFoundError, TypeError, ValueError):
-        token, daily_limit = "", 50
+        token, daily_limit = "", DEFAULT_DAILY_LIMIT
     if token:
-        st.caption(f"Online Βοηθός · {MODEL}. Η ερώτηση και τα σχετικά αποσπάσματα αποστέλλονται μέσω Hugging Face Inference Providers. Αποφύγετε προσωπικά δεδομένα.")
+        st.caption(f"Online Βοηθός · {MODEL} μέσω Groq. Η ερώτηση και οι σχετικές σημειώσεις αποστέλλονται στην υπηρεσία. Αποφύγετε προσωπικά δεδομένα.")
     else:
         st.caption("Η σύνδεση με το online μοντέλο εκκρεμεί. Ο ενσωματωμένος οδηγός πλοήγησης είναι διαθέσιμος.")
     records = st.session_state.setdefault("help_conversation", [])
