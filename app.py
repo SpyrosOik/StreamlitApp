@@ -1,8 +1,15 @@
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+
+from assistant_chat import (
+    DESTINATIONS, PAGES, ModelUnavailable, answer_question,
+    build_facts, load_knowledge, offline_guide,
+)
+from hosted_chat import MODEL, hosted_answer
 
 
 ROOT = Path(__file__).resolve().parent
@@ -65,31 +72,91 @@ def jump(case_id):
     st.session_state["case_id"] = case_id
 
 
-def open_queue():
-    st.session_state["screen"] = "Ουρά ειδοποιήσεων"
-
-
 def open_simulator():
     st.session_state["screen"] = "Προσομοιωτής Κανόνα Θερμοκρασίας"
 
 
-def overview():
-    st.header("Ξεκινήστε την επίδειξη")
-    st.write("Επιλέξτε μία από τις δύο διαδρομές. Τα περιστατικά είναι τεχνητά και οι αποφάσεις σας αφορούν μόνο την επίδειξη.")
-    first, second = st.columns(2)
-    with first:
-        st.subheader("D009 · Από την ειδοποίηση στην έγκριση")
-        st.write("Δείτε πώς τέσσερις διαδοχικές ειδοποιήσεις οδηγούν σε ένα προσχέδιο. Δοκιμάστε να εγκρίνετε ή να απορρίψετε το προσχέδιο.")
-        st.button("Άνοιγμα D009", type="primary", on_click=jump, args=(DEMO,))
-    with second:
-        st.subheader("E1 · Γιατί απορρίφθηκε η πρόταση")
-        st.write("Δείτε ποιος έλεγχος έλειπε προτού το Qwen3-8B προτείνει την ενημέρωση του υπάρχοντος αιτήματος.")
-        st.button("Άνοιγμα E1", on_click=jump, args=("E1",))
-    st.button("Δείτε και τα 12 περιστατικά", on_click=open_queue)
-    st.divider()
-    st.subheader("Συνθέστε το δικό σας περιστατικό")
-    st.write("Αλλάξτε τις ειδοποιήσεις, την ποιότητα των δεδομένων και την ύπαρξη αιτήματος. Δείτε πώς εφαρμόζεται η πολιτική για κάθε συνδυασμό.")
-    st.button("Άνοιγμα προσομοιωτή", on_click=open_simulator)
+def landing(data):
+    with st.container(border=True):
+        show_assistant(data)
+    st.subheader("Γρήγορη πρόσβαση")
+    d009, e1, simulation = st.columns(3)
+    d009.button("D009 · Έγκριση προσχεδίου", width="stretch", on_click=jump, args=(DEMO,))
+    e1.button("E1 · Απόρριψη πρότασης", width="stretch", on_click=jump, args=("E1",))
+    simulation.button("Άνοιγμα προσομοιωτή", width="stretch", on_click=open_simulator)
+
+
+def follow_help_route(key):
+    title, case_id, _ = DESTINATIONS[key]
+    if case_id is not None:
+        jump(case_id)
+    else:
+        st.session_state["screen"] = title
+
+
+@st.cache_data(show_spinner=False)
+def thesis_excerpts(path, modified_ns):
+    return load_knowledge(path)
+
+
+def show_assistant(data):
+    st.header("Βοηθός διπλωματικής και πλοήγησης")
+    st.write("Χρησιμοποιήστε το chat για να βρείτε την κατάλληλη καρτέλα ή να κάνετε ερωτήσεις για τη διπλωματική, τη μεθοδολογία και τα αποτελέσματά της.")
+    st.caption("Δοκιμάστε «Τι μπορώ να κάνω στην εφαρμογή;» ή «Γιατί απορρίφθηκε η πρόταση του Qwen στην E1;».")
+    try:
+        token = st.secrets.get("HF_TOKEN", "")
+        daily_limit = int(st.secrets.get("HF_DAILY_LIMIT", 50))
+    except (FileNotFoundError, TypeError, ValueError):
+        token, daily_limit = "", 50
+    if token:
+        st.caption(f"Online Βοηθός · {MODEL}. Η ερώτηση και τα σχετικά αποσπάσματα αποστέλλονται μέσω Hugging Face Inference Providers. Αποφύγετε προσωπικά δεδομένα.")
+    else:
+        st.caption("Η σύνδεση με το online μοντέλο εκκρεμεί. Ο ενσωματωμένος οδηγός πλοήγησης είναι διαθέσιμος.")
+    records = st.session_state.setdefault("help_conversation", [])
+    if records and st.button("Νέα συνομιλία"):
+        records.clear()
+    conversation = st.container()
+    question = st.chat_input("Ρωτήστε για την εργασία ή την εφαρμογή", key="home_chat", max_chars=1200)
+    if question and question.strip():
+        question = question.strip()
+        path = ROOT / "data" / "thesis_knowledge.csv"
+        fallback_note = ""
+        try:
+            knowledge = build_facts(data) + thesis_excerpts(path, path.stat().st_mtime_ns)
+            with conversation, st.spinner("Ο βοηθός αναζητά τα σχετικά στοιχεία…"):
+                generate = partial(hosted_answer, token=token, daily_limit=daily_limit)
+                answer, sources, routes = answer_question(question, knowledge, records, generate=generate)
+        except ModelUnavailable as error:
+            fallback_note = str(error)
+            guide = offline_guide(question)
+            if guide is None:
+                answer, sources, routes = (
+                    "Μπορείτε να χρησιμοποιήσετε το μενού για να δείτε τα περιστατικά και τους δείκτες.",
+                    [], [],
+                )
+            else:
+                answer, sources, routes = guide
+        except (OSError, UnicodeError, KeyError):
+            answer, sources, routes = "Λείπει ή δεν διαβάζεται η βάση αναφοράς της εφαρμογής. Ελέγξτε τον φάκελο data.", [], []
+        records.append({"question": question, "answer": answer, "sources": sources, "routes": routes,
+                        "fallback": fallback_note})
+
+    for i, record in enumerate(records):
+        with conversation.chat_message("user"):
+            st.text(record["question"])
+        with conversation.chat_message("assistant"):
+            if record["fallback"]:
+                st.caption(record["fallback"])
+            st.markdown(record["answer"], unsafe_allow_html=False)
+            if record["sources"]:
+                st.caption("Πηγές: " + " · ".join(dict.fromkeys(source["label"] for source in record["sources"])))
+                with st.expander("Προβολή σημειώσεων αναφοράς"):
+                    for source in record["sources"]:
+                        st.write(f"**{source['label']}**")
+                        st.text(source["text"])
+            for key in record["routes"]:
+                st.button(f"Άνοιγμα: {DESTINATIONS[key][0]}", key=f"help_route_{i}_{key}",
+                          on_click=follow_help_route, args=(key,))
 
 
 def simulate_rules(alerts, initial_data, refreshed_data, same_incident_ticket):
@@ -379,11 +446,11 @@ st.session_state.setdefault("case_id", DEMO)
 st.title("Κέντρο ειδοποιήσεων αστοχιών ψύξης")
 st.markdown("Εντοπισμός περιστατικών, έλεγχος προτάσεων και σύγκριση αποτελεσμάτων.")
 st.caption("Περίπτωση μελέτης με συνθετικά δεδομένα")
-page = st.radio("Πλοήγηση", ["Έναρξη", "Προσομοιωτής Κανόνα Θερμοκρασίας", "Ουρά ειδοποιήσεων", "Καρτέλα περιστατικού", "Δείκτες", "Ιστορικό επίδειξης"],
+page = st.radio("Πλοήγηση", [title for title, _ in PAGES.values()],
                 horizontal=True, key="screen")
 st.divider()
-if page == "Έναρξη":
-    overview()
+if page == PAGES["home"][0]:
+    landing(data)
 elif page == "Προσομοιωτής Κανόνα Θερμοκρασίας":
     simulator()
 elif page == "Ουρά ειδοποιήσεων":
