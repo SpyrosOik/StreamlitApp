@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import datetime, timezone
 from threading import Lock
 from urllib.error import HTTPError
@@ -10,11 +11,34 @@ from assistant_chat import ModelUnavailable, SCHEMA
 MODEL = "qwen/qwen3.8-27b"
 CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 DEFAULT_DAILY_LIMIT = 10
+logger = logging.getLogger(__name__)
 HTTP_MESSAGES = {
     401: "Η Groq δεν δέχτηκε το κλειδί της εφαρμογής.",
     403: "Η Groq δεν επέτρεψε την πρόσβαση στο μοντέλο.",
     429: "Η Groq περιόρισε προσωρινά τις κλήσεις. Δοκιμάστε ξανά αργότερα.",
 }
+ACCESS_MESSAGES = {
+    "model_terms_required": "Η Groq ζητά αποδοχή των όρων του μοντέλου.",
+    "model_permission_blocked_org": "Το μοντέλο δεν επιτρέπεται στις ρυθμίσεις του οργανισμού Groq.",
+    "model_permission_blocked_project": "Το μοντέλο δεν επιτρέπεται στις ρυθμίσεις του project Groq.",
+    "cloudflare_1010": "Η υπηρεσία απέρριψε τη σύνδεση του Streamlit προς τη Groq.",
+}
+
+
+def access_error_code(error):
+    try:
+        body = error.read(8192)
+    except OSError:
+        return "response_unreadable"
+    if b"error code: 1010" in body.lower():
+        return "cloudflare_1010"
+    try:
+        code = json.loads(body)["error"]["code"]
+    except (ValueError, KeyError, TypeError):
+        return "unspecified"
+    if isinstance(code, str) and code in ACCESS_MESSAGES:
+        return code
+    return "unspecified"
 
 
 class DailyBudget:
@@ -56,7 +80,11 @@ def hosted_answer(messages, *, token, daily_limit=DEFAULT_DAILY_LIMIT):
     request = Request(
         CHAT_URL,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "User-Agent": "Thesis-Alert-Dashboard/0.7",
+        },
         method="POST",
     )
     try:
@@ -65,6 +93,11 @@ def hosted_answer(messages, *, token, daily_limit=DEFAULT_DAILY_LIMIT):
             return json.loads(reply)
     except HTTPError as error:
         message = HTTP_MESSAGES.get(error.code, f"Το online μοντέλο δεν είναι διαθέσιμο (Groq HTTP {error.code}).")
+        if error.code == 403:
+            with error:
+                code = access_error_code(error)
+            logger.warning("Groq HTTP 403 [%s]", code)
+            message = ACCESS_MESSAGES.get(code, message)
         raise ModelUnavailable(message) from error
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         raise ModelUnavailable("Το online μοντέλο δεν είναι διαθέσιμο αυτή τη στιγμή.") from error
